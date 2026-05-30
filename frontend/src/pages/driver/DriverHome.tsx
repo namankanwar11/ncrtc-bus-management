@@ -72,7 +72,7 @@ export default function DriverHome() {
     }
     
     const activeDuty = duties?.find(d => d.status === 'acknowledged' || d.status === 'in_progress');
-    const vehicleId = activeDuty ? activeDuty.vehicle_id : undefined; 
+    const vehicleId = activeDuty?.vehicle_id ?? 0; 
 
     toast.promise(
       new Promise((resolve, reject) => {
@@ -85,7 +85,7 @@ export default function DriverHome() {
         return panicMutation.mutateAsync({
           lat: pos.coords.latitude,
           lng: pos.coords.longitude,
-          ...(vehicleId ? { vehicle_id: vehicleId } : {}),
+          vehicle_id: vehicleId,
         });
       }),
       {
