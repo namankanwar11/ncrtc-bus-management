@@ -28,7 +28,9 @@ def require_roles(*allowed: UserRole):
     """
 
     async def _check(current_user: User = Depends(get_current_user)) -> User:
-        user_role_str = str(current_user.role.value if isinstance(current_user.role, UserRole) else current_user.role).upper()
+        # Get string value robustly, handling both native strings and Enum objects
+        role_val = getattr(current_user.role, "value", current_user.role)
+        user_role_str = str(role_val).upper().replace("USERROLE.", "")
         allowed_strs = [r.value.upper() for r in allowed]
         
         if user_role_str not in allowed_strs:

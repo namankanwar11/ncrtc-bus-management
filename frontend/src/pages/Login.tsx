@@ -110,6 +110,34 @@ export default function Login() {
                 type="button"
                 onClick={async () => {
                   try {
+                    await login('shaurya.yadav50', 'password123');
+                    const user = useAuthStore.getState().user;
+                    navigate(user?.role === 'driver' ? '/driver' : '/');
+                  } catch (e) {}
+                }}
+                className="btn-ghost bg-green-500/10 text-green-400 border border-green-500/20 hover:bg-green-500/20 py-2"
+              >
+                Depot Manager
+              </button>
+
+              <button
+                type="button"
+                onClick={async () => {
+                  try {
+                    await login('ananya.sharma60', 'password123');
+                    const user = useAuthStore.getState().user;
+                    navigate(user?.role === 'driver' ? '/driver' : '/');
+                  } catch (e) {}
+                }}
+                className="btn-ghost bg-purple-500/10 text-purple-400 border border-purple-500/20 hover:bg-purple-500/20 py-2"
+              >
+                Control Room
+              </button>
+
+              <button
+                type="button"
+                onClick={async () => {
+                  try {
                     await login('aarav.sharma0', 'password123');
                     const user = useAuthStore.getState().user;
                     navigate(user?.role === 'driver' ? '/driver' : '/');

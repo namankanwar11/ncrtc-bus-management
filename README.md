@@ -1,56 +1,170 @@
 # NCRTC Bus Management System
 
-This is the capstone project for the NCR Transport Corporation (NCRTC) feeder bus network. It is a full-stack fleet management system designed to track live bus locations, schedule driver duties, manage on-road incidents, and publish notices to drivers.
+A full-stack fleet management system for the NCR Transport Corporation feeder bus network around the Delhi-NCR rapid-rail corridor. Built as a capstone project.
 
-## Modules Built
+The system tracks live bus locations on a map, manages daily driver-vehicle scheduling, handles on-road incidents with severity-based triage, and pushes broadcast notices from admin to drivers.
 
-1. **AVLS (Live Map & History)**: Real-time tracking of active buses using simulated GPS telemetry.
-2. **Scheduling**: Roster management for assigning drivers and vehicles to daily routes.
-3. **IMS (Incidents)**: Kanban-style incident tracker with a one-tap Panic Button for drivers.
-4. **CMS (Notices)**: Admin notice publishing system with instant driver notifications.
+## Team Size
 
-## Tech Stack
-
-*   **Backend**: Python, FastAPI, SQLAlchemy (Async)
-*   **Database**: PostgreSQL
-*   **Frontend**: React (Vite), Tailwind CSS, React Query
-*   **Deployment**: Docker & Docker Compose
+**1 member** — solo project.
 
 ---
 
-## Quickstart (How to Run)
+## Modules
 
-To run this project locally, you only need Docker installed.
+| Module | What It Does | Who Uses It |
+|:---|:---|:---|
+| **AVLS** | Live map of all buses + history view of past trips | Control room, depot managers |
+| **Scheduling** | Create routes; assign drivers to vehicles for the day | Depot managers, admins |
+| **IMS** | Raise and resolve incidents (breakdown, complaint, panic) | Anyone can raise; managers triage |
+| **CMS** | Publish notices that show up on the driver app | Admin publishes; drivers read |
 
-1. Clone this repository:
-   ```bash
-   git clone https://github.com/namankanwar11/ncrtc-bus-management.git
-   cd ncrtc-bus-management
-   ```
+## Tech Stack
 
-2. Start the application using Docker Compose:
-   ```bash
-   docker compose up --build -d
-   ```
-   *(This will automatically start the database, backend API, frontend web app, and the background GPS tick script. It also automatically seeds the database with dummy data so you can test it immediately).*
+| Layer | Technology |
+|:---|:---|
+| Backend | Python 3.12, FastAPI, SQLAlchemy (Async), Alembic |
+| Database | PostgreSQL 16 + PostGIS |
+| Frontend | React 18 (Vite), TypeScript, TailwindCSS, React Query |
+| Maps | Leaflet + React-Leaflet |
+| DevOps | Docker Compose, GitHub Actions CI/CD |
 
-3. Access the portals:
-   *   **Main Application**: [http://localhost:3000](http://localhost:3000)
-   *   **API Documentation**: [http://localhost:8000/docs](http://localhost:8000/docs)
+### Why FastAPI Instead of Spring Boot
+
+The project brief lists both Spring Boot and FastAPI as approved backend frameworks. I went with FastAPI because of three practical reasons: first, its built-in async support handles concurrent GPS telemetry writes without blocking threads. Second, it auto-generates interactive Swagger docs at `/docs` which makes the API demo straightforward for evaluators. Third, the development speed is significantly faster for a solo project since there is no boilerplate XML configuration or annotation overhead that Spring requires. The trade-off is that Python is slower at raw throughput than Java, but for a fleet of ~50-100 simulated vehicles, this is a non-issue.
+
+---
+
+## Quickstart
+
+You need **Docker** installed. That's it.
+
+```bash
+# 1. Clone
+git clone https://github.com/namankanwar11/ncrtc-bus-management.git
+cd ncrtc-bus-management
+
+# 2. Start everything (DB, backend, frontend)
+docker compose up --build -d
+
+# 3. Run database migrations
+docker compose exec backend alembic upgrade head
+
+# 4. Seed dummy data (depots, vehicles, users, routes, duties, GPS history, incidents, notices)
+docker compose run --rm seed
+
+# 5. Start the live GPS simulator
+docker compose up tick -d
+```
+
+Open your browser:
+- **Web App**: [http://localhost:3000](http://localhost:3000)
+- **API Docs (Swagger)**: [http://localhost:8000/docs](http://localhost:8000/docs)
+
+To stop everything:
+```bash
+docker compose down
+```
+
+---
 
 ## Demo Credentials
 
-The database is pre-seeded with dummy users for testing. You can use the "Quick Login (Demo)" buttons on the login page, or manually log in with these credentials:
+All seeded users share the password **`password123`**. The login page has **Quick Login** buttons for fast role-switching during a demo.
 
-| Role | Username | Password |
-| :--- | :--- | :--- |
-| **Admin** | `admin.demo` | `password123` |
-| **Control Room** | `control.demo` | `password123` |
-| **Depot Manager** | `manager.anand` | `password123` |
-| **Driver** | `vivaan.verma1` | `password123` |
+| Role | Username | What They See |
+|:---|:---|:---|
+| **Admin** | `kavya.patel68` | Full access: live map, roster, incidents, publish notices, manage users/vehicles/routes |
+| **Depot Manager** | `shaurya.yadav50` | Same pages but data is sandboxed to their depot only. Cannot publish notices or create vehicles. |
+| **Control Room** | `ananya.sharma60` | God-mode on the live map. Sees all buses from all depots. Can triage incidents across the system. |
+| **Driver** | `aarav.sharma0` | Mobile-optimized portal: today's duty, acknowledge button, panic button, read notices. |
+| **Executive** | `bhavna.pandey75` | Read-only dashboard. Can view stats and reports but cannot modify anything. |
 
-## Note on Architecture & Data Simulation
+---
 
-As per the project guidelines, this repository uses a monolithic architecture (FastAPI) and simulates live hardware tracking. The live GPS map is animated by a small Python script (`backend/scripts/tick.py`) that runs in the background and continuously drips GPS coordinates into the database. In a real-world scenario, this would be replaced by a TCP socket ingestion service. 
+## 5 Roles (RBAC)
 
-For more details on the design choices, see `architecture_decisions.md`.
+The system uses Role-Based Access Control enforced at the API layer via FastAPI dependency injection (`backend/app/core/rbac.py`). Each endpoint declares which roles can call it using `@require_roles()`.
+
+- **Driver**: Sees today's duty, taps acknowledge, has a one-tap panic button that instantly creates a P1 incident, reads notices pushed by admin.
+- **Depot Manager**: Assigns drivers to vehicles on the daily roster. Sees only their depot's buses on the map. Handles incidents raised from their depot.
+- **Control Room Operator**: Full visibility across all depots on the live AVLS map. Responds to alerts, assigns serious incidents.
+- **Admin**: Everything a depot manager can do, plus: publish CMS notices, register new vehicles/routes/depots, manage user accounts.
+- **Executive**: Read-only access to the dashboard. Can view aggregated data but all write operations are blocked by the RBAC layer.
+
+---
+
+## Project Structure
+
+```
+ncrtc-bus-management/
+├── backend/
+│   ├── app/
+│   │   ├── api/v1/          # FastAPI route handlers (avls, scheduling, incidents, notices, admin, auth)
+│   │   ├── core/            # Security (JWT, bcrypt), RBAC decorator
+│   │   ├── models/          # SQLAlchemy ORM models (User, Vehicle, Duty, Incident, Notice, GpsPing...)
+│   │   ├── schemas/         # Pydantic request/response schemas
+│   │   ├── services/        # Business logic layer
+│   │   ├── config.py        # Environment variable loading
+│   │   ├── database.py      # Async DB session factory
+│   │   └── main.py          # FastAPI app entry point
+│   ├── alembic/             # Database migrations
+│   ├── scripts/
+│   │   ├── seed.py          # Populates DB with dummy data
+│   │   └── tick.py          # Continuous GPS simulator
+│   ├── Dockerfile
+│   └── requirements.txt
+├── frontend/
+│   ├── src/
+│   │   ├── api/             # Axios client + typed endpoint wrappers
+│   │   ├── components/      # Reusable UI (Layout, Sidebar, TopBar, Shadcn components)
+│   │   ├── pages/           # Page components per module (avls/, scheduling/, incidents/, notices/, driver/)
+│   │   ├── stores/          # Zustand auth store
+│   │   └── types/           # TypeScript interfaces
+│   ├── Dockerfile
+│   └── package.json
+├── .github/workflows/ci.yml # GitHub Actions CI/CD pipeline
+├── docker-compose.yml
+├── architecture_decisions.md
+└── README.md
+```
+
+---
+
+## Data Simulation & Honesty Note
+
+As stated in the project guidelines, this system works with **seeded dummy data**, not real GPS hardware.
+
+- **Vehicles, drivers, depots, routes**: All generated by `seed.py` on first run. 5 depots across Delhi, Ghaziabad, Meerut, Noida, and Gurugram. 50 vehicles, 80 users, 12 routes with 40 real bus stops.
+- **GPS telemetry**: The `tick.py` script runs in the background and inserts a new GPS ping for each active vehicle every 5-7 seconds, interpolating positions along their assigned routes. This is what makes the dots move on the live map. In production, this would be replaced by an actual TCP/MQTT ingestion service receiving data from onboard telematics hardware.
+- **Duty history**: 7 days of pre-seeded rosters. Past days are marked as `COMPLETED`, today is `SCHEDULED`.
+- **Incidents**: 6 sample incidents seeded across different types and severities.
+- **Notices**: 5 sample CMS notices pre-loaded for demo purposes.
+
+### Known Limitations
+- No offline-first PWA caching (the driver portal requires an active internet connection).
+- The executive role does not have a PDF report download feature.
+- GPS simulation does not account for real-world traffic or road network constraints.
+- No WebSocket implementation — we use short-polling (3-7s intervals) for live updates, which is practical but not ideal at scale.
+
+---
+
+## CI/CD (GitHub Actions)
+
+A continuous integration pipeline runs on every push and pull request to `main`:
+
+1. **Backend job**: Sets up Python 3.12, installs dependencies from `requirements.txt`, validates that the FastAPI app boots correctly, and runs any available pytest tests.
+2. **Frontend job**: Sets up Node.js 20, installs npm packages, and runs a full production build (`npm run build`) to catch TypeScript and import errors before they reach production.
+3. **Docker Compose job**: Builds both Docker images end-to-end to ensure the containers can be assembled without errors.
+
+The workflow file lives at `.github/workflows/ci.yml`.
+
+---
+
+## Assumptions
+
+1. GPS hardware integration is out of scope. Telemetry is simulated.
+2. Depot Managers only see data from their assigned depot. Admins and Control Room have cross-depot visibility.
+3. All times stored as UTC in the database, displayed in IST (`en-IN`) on the client.
+4. Fleet size assumed at ~50-100 vehicles, so no time-series database or sharding needed.
+5. Drivers have intermittent mobile connectivity. Standard HTTP polling was chosen over WebSockets for better resilience on spotty 4G networks.
